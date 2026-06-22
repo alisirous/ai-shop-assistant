@@ -1,0 +1,2 @@
+# Keeps the data/ folder in git. The SQLite DB and ChromaDB index are
+# generated locally and are gitignored.

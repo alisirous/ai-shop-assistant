@@ -1,0 +1,26 @@
+# VoltShop — AI Shop Assistant - dependencies
+# Install with:  pip install -r requirements.txt
+
+# Web framework + ASGI server (serves the API and the static chat page)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+
+# Claude API (the reasoning + tool-calling engine)
+anthropic>=0.39
+
+# Local vector store for RAG (catalog + policy documents)
+chromadb>=0.5.5
+# Backs ChromaDB's default local embedding model (MiniLM, runs offline)
+onnxruntime>=1.17
+
+# Loads ANTHROPIC_API_KEY from the .env file
+python-dotenv>=1.0
+
+# Google Sheets integration (only needed when CATALOG_BACKEND=sheets):
+# lets the agent read the catalog live from a spreadsheet and write orders back
+gspread>=6.1
+google-auth>=2.27
+
+# HTTP client for the Telegram channel (app/telegram_bot.py). Already pulled in
+# by the anthropic SDK, but listed explicitly since we import it directly.
+httpx>=0.27

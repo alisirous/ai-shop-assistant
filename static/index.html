@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoltShop Assistant</title>
+  <style>
+    :root {
+      --bg: #0e1016;
+      --panel: #161922;
+      --panel-2: #1d212c;
+      --panel-3: #232834;
+      --border: #2b313d;
+      --text: #e8ebf1;
+      --muted: #98a2b3;
+      --faint: #6b7585;
+      --accent: #5b8cff;
+      --accent-soft: #25324f;
+      --user: #2f6bf6;
+      --ok: #34d399;
+      --err: #f87171;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header -------------------------------------------------------- */
+    header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 36px; height: 36px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #5b8cff, #9b6bff);
+      display: grid; place-items: center;
+      font-weight: 700; font-size: 18px; color: #fff;
+    }
+    .titles { flex: 1; min-width: 0; }
+    header h1 { font-size: 15px; margin: 0; letter-spacing: .2px; }
+    header p { font-size: 12px; margin: 2px 0 0; color: var(--muted); }
+    /* Live data-source badge */
+    .source-badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12px; font-weight: 600;
+      padding: 6px 11px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--panel-2);
+      color: var(--muted); white-space: nowrap;
+    }
+    .source-badge .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--faint);
+    }
+    .source-badge.live { color: var(--ok); border-color: #1f5141; background: #11241d; }
+    .source-badge.live .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,211,153,.18); }
+
+    /* ---- Messages ------------------------------------------------------ */
+    main { flex: 1; overflow-y: auto; padding: 24px 0; }
+    .container { max-width: 780px; margin: 0 auto; padding: 0 20px; }
+
+    .msg { display: flex; margin-bottom: 14px; }
+    .msg.user { justify-content: flex-end; }
+    .bubble {
+      max-width: 80%;
+      padding: 11px 14px;
+      border-radius: var(--radius);
+      line-height: 1.55;
+      font-size: 14.5px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .msg.assistant .bubble {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-top-left-radius: 4px;
+      /* Holds rendered markdown (block elements), so use normal flow. */
+      white-space: normal;
+    }
+    .msg.user .bubble {
+      background: var(--user); color: #fff;
+      border-top-right-radius: 4px;
+    }
+    /* Rendered-markdown elements inside an assistant bubble. */
+    .msg.assistant .bubble p { margin: 0 0 8px; }
+    .msg.assistant .bubble p:last-child { margin-bottom: 0; }
+    .msg.assistant .bubble ul,
+    .msg.assistant .bubble ol { margin: 4px 0 8px; padding-left: 20px; }
+    .msg.assistant .bubble li { margin: 3px 0; }
+    .msg.assistant .bubble strong { font-weight: 650; }
+    .msg.assistant .bubble code {
+      background: var(--panel-3); padding: 1px 5px;
+      border-radius: 5px; font-size: 12.5px;
+    }
+
+    /* Assistant turn = reply bubble + an optional light grounding tag */
+    .turn { margin-bottom: 16px; }
+
+    /* High-signal activity card (only the confirmation email is surfaced this
+       way; routine lookups stay invisible to keep the chat uncluttered). */
+    .activities { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+    .activity {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--panel); border: 1px solid var(--border);
+      border-left: 3px solid var(--ok);
+      border-radius: 10px; padding: 9px 12px; font-size: 13px;
+      opacity: 0; transform: translateY(4px); animation: rise .28s ease forwards;
+    }
+    .activity.err { border-left-color: var(--err); }
+    .activity .ic { font-size: 15px; line-height: 1; }
+    .activity .body { flex: 1; min-width: 0; }
+    .activity .t { color: var(--text); font-weight: 600; }
+    .activity .d { color: var(--muted); }
+    .activity .src {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      border: 1px solid var(--border); background: var(--panel-3);
+      padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+    }
+    .activity .src.sheet { color: var(--ok); border-color: #1f5141; background: #11241d; }
+    @keyframes rise { to { opacity: 1; transform: translateY(0); } }
+
+    /* Receipt / invoice block (rendered from structured get_receipt data). */
+    .receipt {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px; margin-bottom: 8px;
+      max-width: 420px;
+      opacity: 0; transform: translateY(4px); animation: rise .28s ease forwards;
+    }
+    .receipt-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .receipt-store { font-weight: 700; font-size: 15px; }
+    .receipt-id { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .receipt-meta { color: var(--faint); font-size: 12px; margin: 2px 0 10px; }
+    .receipt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .receipt-table th {
+      text-align: left; color: var(--muted); font-weight: 600;
+      border-bottom: 1px solid var(--border); padding: 4px 0;
+    }
+    .receipt-table td { padding: 6px 0; }
+    .receipt-table .num { text-align: right; }
+    .receipt-total {
+      display: flex; justify-content: space-between;
+      border-top: 1px solid var(--border); margin-top: 6px; padding-top: 8px;
+      font-weight: 700;
+    }
+
+    /* Grounding tag below a RAG-backed reply */
+    .grounding {
+      display: inline-flex; align-items: center; gap: 6px;
+      margin-top: 7px; font-size: 11.5px; color: var(--faint);
+    }
+    .grounding .ic { font-size: 12px; }
+
+    /* Typing indicator */
+    .typing .bubble { color: var(--muted); }
+    .dots span {
+      display: inline-block; width: 6px; height: 6px; margin: 0 1px;
+      background: var(--muted); border-radius: 50%;
+      animation: blink 1.4s infinite both;
+    }
+    .dots span:nth-child(2) { animation-delay: .2s; }
+    .dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+
+    /* ---- Opening state (intro hero + action chips) --------------------- */
+    .intro {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; text-align: center;
+      min-height: 62vh; gap: 4px;
+    }
+    .intro-logo {
+      width: 54px; height: 54px; border-radius: 14px;
+      background: linear-gradient(135deg, #5b8cff, #9b6bff);
+      display: grid; place-items: center;
+      font-weight: 700; font-size: 26px; color: #fff;
+      margin-bottom: 14px;
+    }
+    .intro-title { font-size: 22px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+    .intro-sub { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
+
+    .starter { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 26px; }
+    /* Primary call-to-action: the shopping path, most prominent. */
+    .cta {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--accent); color: #fff; border: none;
+      padding: 13px 24px; border-radius: 999px;
+      font-size: 15px; font-weight: 650; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(91,140,255,.28);
+      transition: transform .12s ease, box-shadow .12s ease;
+    }
+    .cta:hover { transform: translateY(-1px); box-shadow: 0 8px 26px rgba(91,140,255,.38); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .chip {
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    /* Lighter weighting for secondary/admin actions (e.g. tracking). */
+    .chip.subtle { background: transparent; color: var(--muted); }
+    .chip.subtle:hover { color: var(--text); }
+
+    /* ---- Composer ------------------------------------------------------ */
+    footer { border-top: 1px solid var(--border); background: var(--panel); padding: 14px 0; }
+    .composer { max-width: 780px; margin: 0 auto; padding: 0 20px; display: flex; gap: 10px; }
+    textarea {
+      flex: 1; resize: none;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 12px; padding: 12px 14px; font-size: 14.5px; font-family: inherit;
+      max-height: 140px; line-height: 1.4;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    button#send {
+      background: var(--accent); color: #fff; border: none; border-radius: 12px;
+      padding: 0 18px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button#send:disabled { opacity: .5; cursor: default; }
+    .hint { max-width: 780px; margin: 8px auto 0; padding: 0 20px; font-size: 11px; color: var(--faint); text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">V</div>
+    <div class="titles">
+      <h1>VoltShop Assistant</h1>
+      <p>RAG + tool-calling agent &middot; powered by Claude</p>
+    </div>
+    <div class="source-badge" id="sourceBadge" title="Where the agent reads and writes data">
+      <span class="dot"></span><span id="sourceLabel">Connecting…</span>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container" id="messages">
+      <!-- Opening state: a brief greeting + action-oriented entry points,
+           vertically centered so the empty chat feels intentional. The chips
+           send real natural-language messages (data-msg) that trigger the
+           agent's existing behavior. Removed on the first message. -->
+      <div class="intro" id="intro">
+        <div class="intro-logo">V</div>
+        <h2 class="intro-title">Hi 👋 I'm your VoltShop assistant.</h2>
+        <p class="intro-sub">What can I help you with today?</p>
+        <div class="starter">
+          <!-- Primary path: product discovery / buying, given the most weight. -->
+          <button class="cta" data-msg="I'm looking for a product — can you help me find the right one?">
+            🔎 Find the right product
+          </button>
+          <!-- Secondary actions, lighter. Tracking is the lightest (admin). -->
+          <div class="chips">
+            <button class="chip" data-msg="I'd like to check if a product is in stock.">Check availability</button>
+            <button class="chip" data-msg="I'd like to place an order.">Place an order</button>
+            <button class="chip subtle" data-msg="I'd like to track an order.">Track an order</button>
+            <button class="chip subtle" data-msg="I'd like to return an order.">Start a return</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="Type your message…"></textarea>
+      <button id="send">Send</button>
+    </div>
+    <div class="hint">Fictional store for demo purposes. Every answer is grounded in VoltShop's catalog and policies.</div>
+  </footer>
+
+  <script>
+    const messagesEl = document.getElementById("messages");
+    const mainEl = document.getElementById("main");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+    const introEl = document.getElementById("intro");
+    const sourceBadge = document.getElementById("sourceBadge");
+    const sourceLabel = document.getElementById("sourceLabel");
+
+    // Conversation history sent to the server each turn: [{role, content}].
+    const history = [];
+
+    function scrollToBottom() { mainEl.scrollTop = mainEl.scrollHeight; }
+
+    // Fetch which backend is live and reflect it in the header badge.
+    async function loadSource() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        const live = data.catalog_backend === "sheets";
+        sourceBadge.classList.toggle("live", live);
+        sourceLabel.textContent = live
+          ? "Connected to live Google Sheet"
+          : "Local database";
+      } catch (e) {
+        sourceLabel.textContent = "Offline";
+      }
+    }
+
+    function addUserBubble(text) {
+      const wrap = document.createElement("div");
+      wrap.className = "msg user";
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+      wrap.appendChild(bubble);
+      messagesEl.appendChild(wrap);
+      scrollToBottom();
+    }
+
+    function addTyping() {
+      const wrap = document.createElement("div");
+      wrap.className = "msg assistant typing";
+      wrap.innerHTML =
+        '<div class="bubble"><span class="dots"><span></span><span></span><span></span></span></div>';
+      messagesEl.appendChild(wrap);
+      scrollToBottom();
+      return wrap;
+    }
+
+    // Deliberate lifecycle/account actions get a clean card; routine catalog
+    // browsing (stock checks, searches) stays quiet to avoid clutter.
+    const CARD_ICONS = {
+      send_confirmation_email: "📧",
+      create_return: "↩️",
+      get_order: "🔍",
+    };
+    const SOURCE_LABELS = {
+      sheets: { text: "Google Sheet", live: true },
+      sqlite: { text: "local database", live: false },
+      email: { text: "Email", live: false },
+    };
+
+    function fmtDate(iso) {
+      const d = new Date(iso);
+      return isNaN(d) ? String(iso) : d.toLocaleDateString(undefined,
+        { year: "numeric", month: "short", day: "numeric" });
+    }
+
+    function receiptBlock(r) {
+      const el = document.createElement("div");
+      el.className = "receipt";
+      const rows = (r.items || []).map((it) =>
+        "<tr><td>" + escapeHtml(it.product) + "</td>" +
+        '<td class="num">' + it.quantity + "</td>" +
+        '<td class="num">$' + Number(it.unit_price).toFixed(2) + "</td>" +
+        '<td class="num">$' + Number(it.line_total).toFixed(2) + "</td></tr>"
+      ).join("");
+      el.innerHTML =
+        '<div class="receipt-head"><span class="receipt-store">' +
+        escapeHtml(r.store) + '</span><span class="receipt-id">Order #' +
+        escapeHtml(String(r.order_id)) + "</span></div>" +
+        '<div class="receipt-meta">' + escapeHtml(fmtDate(r.date)) + " · " +
+        escapeHtml(r.customer_name) + " · " + escapeHtml(r.status) + "</div>" +
+        '<table class="receipt-table"><thead><tr><th>Item</th>' +
+        '<th class="num">Qty</th><th class="num">Unit</th>' +
+        '<th class="num">Total</th></tr></thead><tbody>' + rows +
+        "</tbody></table>" +
+        '<div class="receipt-total"><span>Total</span><span>$' +
+        Number(r.total).toFixed(2) + "</span></div>";
+      return el;
+    }
+
+    function addAssistantTurn(reply, activities, receipt) {
+      const turn = document.createElement("div");
+      turn.className = "turn";
+
+      const cards = (activities || []).filter((a) => CARD_ICONS[a.tool]);
+      if (cards.length) {
+        const wrap = document.createElement("div");
+        wrap.className = "activities";
+        cards.forEach((a) => {
+          const row = document.createElement("div");
+          row.className = "activity " + (a.ok ? "ok" : "err");
+          const src = SOURCE_LABELS[a.source];
+          const chip = src
+            ? '<span class="src ' + (src.live ? "sheet" : "") + '">' +
+              escapeHtml(src.text) + "</span>"
+            : "";
+          row.innerHTML =
+            '<span class="ic">' + CARD_ICONS[a.tool] + "</span>" +
+            '<span class="body"><span class="t">' + escapeHtml(a.title) +
+            '</span><span class="d"> — ' + escapeHtml(a.detail) +
+            "</span></span>" + chip;
+          wrap.appendChild(row);
+        });
+        turn.appendChild(wrap);
+      }
+
+      // Rich receipt block (rendered from structured get_receipt data).
+      if (receipt) turn.appendChild(receiptBlock(receipt));
+
+      const msg = document.createElement("div");
+      msg.className = "msg assistant";
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      // Assistant replies may contain light markdown; render it safely so no
+      // raw **, ---, or | characters ever show in the chat.
+      bubble.innerHTML = renderMarkdown(reply);
+
+      // A single, subtle grounding tag when the answer drew on the
+      // catalog/policies (RAG). Kept light - no per-tool activity cards.
+      const grounded = (activities || []).some(
+        (a) => a.tool === "search_knowledge_base" && a.ok
+      );
+      if (grounded) {
+        const tag = document.createElement("div");
+        tag.className = "grounding";
+        tag.innerHTML = '<span class="ic">🔗</span> Grounded in VoltShop catalog &amp; policies';
+        bubble.appendChild(tag);
+      }
+      msg.appendChild(bubble);
+      turn.appendChild(msg);
+
+      messagesEl.appendChild(turn);
+      scrollToBottom();
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+      );
+    }
+
+    // Tiny, safe Markdown -> HTML for assistant replies. HTML is escaped FIRST,
+    // so no user/model content can inject markup; we then add a small, fixed
+    // set of formatting (bold, italic, code, bullet/numbered lists). Horizontal
+    // rules and pipe tables are dropped/degraded because structured data is
+    // shown in cards, not prose.
+    function renderMarkdown(src) {
+      const inline = (s) =>
+        s
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/__(.+?)__/g, "<strong>$1</strong>")
+          .replace(/(^|[^*])\*(?!\s)([^*]+?)\*(?!\*)/g, "$1<em>$2</em>")
+          .replace(/`([^`]+?)`/g, "<code>$1</code>");
+
+      const lines = escapeHtml(src).split(/\r?\n/);
+      const out = [];
+      let listType = null; // "ul" | "ol" | null
+      const closeList = () => {
+        if (listType) { out.push("</" + listType + ">"); listType = null; }
+      };
+
+      for (const raw of lines) {
+        const line = raw.replace(/\s+$/, "");
+        if (!line.trim()) { closeList(); continue; }
+        // Horizontal rule (---, ***, ___) -> drop.
+        if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { closeList(); continue; }
+        // Markdown table line (separator OR row) -> drop entirely. Tables are
+        // not used in chat prose; structured data (e.g. a receipt) belongs in a
+        // card, so this also stops the model from duplicating it as a table.
+        const t = line.trim();
+        if (t.includes("|") &&
+            (/^[\s|:-]+$/.test(t) || t.startsWith("|") || t.endsWith("|") ||
+             (t.match(/\|/g) || []).length >= 2)) {
+          closeList();
+          continue;
+        }
+        let m;
+        if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) {
+          if (listType !== "ul") { closeList(); out.push("<ul>"); listType = "ul"; }
+          out.push("<li>" + inline(m[1]) + "</li>");
+          continue;
+        }
+        if ((m = line.match(/^\s*\d+\.\s+(.*)$/))) {
+          if (listType !== "ol") { closeList(); out.push("<ol>"); listType = "ol"; }
+          out.push("<li>" + inline(m[1]) + "</li>");
+          continue;
+        }
+        closeList();
+        out.push("<p>" + inline(line) + "</p>");
+      }
+      closeList();
+      return out.join("");
+    }
+
+    // When a receipt CARD is shown, the model sometimes still restates the
+    // receipt in prose (as a bulleted list or "Field: value" lines). Strip
+    // those so the text is just the lead-in + any closing line; the card
+    // carries the detail. Only called when a receipt is present, so ordinary
+    // replies are never affected.
+    function stripReceiptBody(reply) {
+      const FIELD_RE = /^[-*•\s]*(order(\s*(id|#|number))?|date|customer|status|total|subtotal|grand\s*total|product|items?|quantity|qty|unit\s*price|price)\b/i;
+      const kept = reply
+        .split(/\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .filter((l) => !/^[-*•]\s/.test(l) && !FIELD_RE.test(l));
+      return kept.join("\n\n") || "Here's your receipt 👇";
+    }
+
+    async function send(text) {
+      const message = (text ?? inputEl.value).trim();
+      if (!message) return;
+      // The opening intro is a one-time guide; drop it once the chat begins.
+      if (introEl) introEl.remove();
+
+      addUserBubble(message);
+      inputEl.value = "";
+      autoGrow();
+      setBusy(true);
+      const typing = addTyping();
+
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message, history }),
+        });
+        typing.remove();
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          addAssistantTurn(err.detail || `Something went wrong (HTTP ${res.status}).`, []);
+          return;
+        }
+        const data = await res.json();
+        // When a receipt card is shown, drop any restated receipt text so it
+        // isn't duplicated (the card has the detail).
+        const replyText = data.receipt
+          ? stripReceiptBody(data.reply)
+          : data.reply;
+        addAssistantTurn(replyText, data.activities, data.receipt);
+        history.push({ role: "user", content: message });
+        history.push({ role: "assistant", content: replyText });
+      } catch (e) {
+        typing.remove();
+        addAssistantTurn("Network error — is the server running?", []);
+      } finally {
+        setBusy(false);
+        inputEl.focus();
+      }
+    }
+
+    function setBusy(busy) { sendBtn.disabled = busy; inputEl.disabled = busy; }
+    function autoGrow() {
+      inputEl.style.height = "auto";
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + "px";
+    }
+
+    sendBtn.addEventListener("click", () => send());
+    inputEl.addEventListener("input", autoGrow);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+    });
+    // Chips/CTA carry the real message to send in their data-msg attribute.
+    if (introEl) {
+      introEl.addEventListener("click", (e) => {
+        const el = e.target.closest("[data-msg]");
+        if (el) send(el.dataset.msg);
+      });
+    }
+
+    loadSource();
+    inputEl.focus();
+  </script>
+</body>
+</html>
